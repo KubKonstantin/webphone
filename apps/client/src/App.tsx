@@ -122,6 +122,8 @@ export default function App() {
     if (snapshot.callState !== "active") {
       setElapsed(0);
       setDtmfDigits("");
+      setShowTransfer(false);
+      setTransferTarget("");
       return;
     }
     const timer = window.setInterval(() => setElapsed((value) => value + 1), 1000);
@@ -140,6 +142,11 @@ export default function App() {
 
   const inCall = snapshot.callState !== "idle";
   const canCall = !authExpired && snapshot.registration === "registered" && snapshot.callState === "idle" && destination.trim().length > 0;
+  const canTransfer = snapshot.callState === "active" && !snapshot.transferringTo;
+
+  const transfer = (number: string) => {
+    if (canTransfer) void phone.transfer(number).catch(() => undefined);
+  };
 
   const startCall = async () => {
     try {
@@ -242,7 +249,10 @@ export default function App() {
           </div>}
           {snapshot.dnd && <div className="dnd-banner">Не беспокоить: входящие отклоняются. Исходящие звонки доступны.</div>}
           {snapshot.audioPlaybackBlocked && <button className="secondary-button audio-retry" onClick={() => void phone.resumeAudio()}>Включить звук</button>}
-          {snapshot.error && <div className="error-banner">{snapshot.error}</div>}
+          {snapshot.error && <div className="error-banner" role="alert">{snapshot.error}</div>}
+          {snapshot.callState === "active" && snapshot.transferringTo && (
+            <div className="sip-link-message" role="status">Перевод на {snapshot.transferringTo}…</div>
+          )}
           {snapshot.callState === "idle" && snapshot.hangupReason && <div className="hangup-reason">{snapshot.hangupReason}</div>}
 
           {snapshot.callState === "idle" && (
@@ -281,14 +291,14 @@ export default function App() {
                 <button className={`control-button ${snapshot.held ? "active" : ""}`} disabled={snapshot.callState !== "active"} onClick={() => void phone.setHeld(!snapshot.held).catch(() => undefined)}>
                   {snapshot.held ? <Play size={22} /> : <Pause size={22} />}<span>{snapshot.held ? "Продолжить" : "Удержать"}</span>
                 </button>
-                <button className={`control-button ${showTransfer ? "active" : ""}`} disabled={snapshot.callState !== "active"} onClick={() => setShowTransfer((value) => !value)}>
+                <button className={`control-button ${showTransfer ? "active" : ""}`} disabled={!canTransfer} onClick={() => setShowTransfer((value) => !value)}>
                   <ArrowRightLeft size={22} /><span>Перевести</span>
                 </button>
               </div>
               {showTransfer && snapshot.callState === "active" && (
                 <div className="transfer-box">
-                  <input value={transferTarget} onChange={(event) => setTransferTarget(event.target.value)} placeholder="Номер назначения" />
-                  <button disabled={!transferTarget.trim()} onClick={() => void phone.transfer(transferTarget)}>Перевести</button>
+                  <input value={transferTarget} disabled={!canTransfer} onChange={(event) => setTransferTarget(event.target.value)} placeholder="Номер назначения" />
+                  <button disabled={!canTransfer || !transferTarget.trim()} onClick={() => transfer(transferTarget)}>Перевести</button>
                 </div>
               )}
               <div className="in-call-dial-pad">
@@ -316,8 +326,12 @@ export default function App() {
           </div>
           {sidePanel === "contacts" ? (
             <PhoneBook
+              key={user.login}
+              presence={phone.presence}
               storageKey={`web-phone.contacts.${user.login}`}
               onCall={(number) => { setDestination(number); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+              onTransfer={snapshot.callState === "active" ? transfer : undefined}
+              disabled={inCall && !canTransfer}
             />
           ) : (
             <CallHistory

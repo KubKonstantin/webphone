@@ -95,9 +95,17 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .phonebook-tools button { display: inline-flex; align-items: center; gap: 7px; border: 1px solid #303a4d; border-radius: 10px; padding: 8px 11px; background: #171c26; color: #b5bfce; }
 .phonebook-message { margin: 0 24px 12px; padding: 9px 11px; border-radius: 10px; background: rgba(108,224,172,.08); color: #8be8bd; font-size: 13px; }
 .contact-list { max-height: 510px; overflow: auto; padding: 0 12px 14px; }
-.contact-item { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; padding: 13px 12px; border-top: 1px solid rgba(133,148,174,.11); }
-.contact-item > div { display: grid; min-width: 0; text-align: left; }
-.contact-item span { margin-top: 3px; color: #7f8a9b; font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
+.contact-item { display: flex; gap: 12px; align-items: center; padding: 13px 12px; border-top: 1px solid rgba(133,148,174,.11); }
+.contact-item > div, .contact-details { flex: 1; display: grid; min-width: 0; text-align: left; overflow-wrap: anywhere; }
+.contact-item .number-with-copy > span:first-child, .contact-number { margin-top: 3px; color: #9aa8bc; font-size: 13px; }
+.contact-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.contact-presence { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; color: #a7b3c5; }
+.contact-presence::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.contact-presence.online { color: #6ce0ac; }
+.contact-presence.unknown::before { background: transparent; box-shadow: inset 0 0 0 1px currentColor; }
+.contact-transfer { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 0; border: 0; border-radius: 11px; background: transparent; color: inherit; }
+.transfer-label { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-radius: 11px; background: #233554; color: #a4caff; font-size: 13px; font-weight: 700; }
+.contact-transfer:hover:not(:disabled) .transfer-label { background: #304a75; color: white; }
 .contact-call, .contact-delete { width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 11px; }
 .contact-call { color: #092419; background: #6ce0ac; }
 .contact-delete { color: #ff8790; background: rgba(255,101,113,.08); }
@@ -135,9 +143,14 @@ button:disabled { cursor: not-allowed; opacity: .45; }
   .incoming-actions { grid-template-columns: 1fr 1fr; }
   .contact-form { grid-template-columns: 1fr; }
   .contact-form button { padding: 11px; }
+  .contact-item, .contact-transfer { gap: 8px; }
   .incoming-pulse { display: none; }
   .history-item { grid-template-columns: auto 1fr; }
   .history-meta { grid-column: 2; justify-items: start; }
+}
+@media (max-width: 430px) {
+  .contact-transfer { flex-direction: column-reverse; align-items: flex-start; }
+  .contact-details { width: 100%; }
 }
 
 /* Audio readiness and preferences */

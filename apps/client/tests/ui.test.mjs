@@ -180,6 +180,112 @@ test("phonebook copy preserves the selected number and does not initiate a call"
   env.dom.window.close();
 });
 
+test("phonebook keeps presence on the same row across calls without blocking offline transfers", async () => {
+  const { window, root, load } = setup();
+  window.localStorage.setItem("contacts", JSON.stringify([
+    { id: "1", name: "Ольга", number: "olga42" },
+    { id: "2", name: "Иван", number: "sip:101@host.test" }
+  ]));
+  const { PhoneBook } = load("components/PhoneBook.tsx");
+  let notify;
+  let subscriptions = 0;
+  const transfers = [];
+  const presence = {
+    watch(number, update) {
+      if (number !== "olga42") return;
+      notify = update;
+      subscriptions++;
+      update("unknown");
+      return () => { subscriptions--; };
+    }
+  };
+  const render = (active) => act(async () => root.render(React.createElement(PhoneBook, {
+    storageKey: "contacts", presence, onCall: () => assert.fail(),
+    onTransfer: active ? (value) => transfers.push(value) : undefined
+  })));
+  const labels = () => [...window.document.querySelectorAll(".contact-presence")].map((el) => el.textContent);
+  await render(false);
+  assert.deepEqual(labels(), ["Нет данных"]);
+  await act(async () => notify("online"));
+  assert.deepEqual(labels(), ["Онлайн"]);
+  await render(true);
+  assert.deepEqual(labels(), ["Онлайн"]);
+  await act(async () => notify("offline"));
+  assert.deepEqual(labels(), ["Офлайн"]);
+  await act(async () => window.document.querySelector(".contact-transfer").click());
+  assert.deepEqual(transfers, ["olga42"]);
+  assert.equal(subscriptions, 1);
+  await act(async () => window.document.querySelector(".contact-delete").click());
+  assert.equal(subscriptions, 0);
+  assert.deepEqual(labels(), []);
+  await act(async () => root.unmount());
+  window.close();
+});
+
+test("contacts transfer only an active call, independently of copy, delete and idle dialing", async () => {
+  const { window, root } = setup();
+  const { document, localStorage, navigator } = window;
+  const copied = [];
+  const transfers = [];
+  window.scrollTo = () => {};
+  Object.defineProperty(navigator, "clipboard", { value: { writeText: async (number) => copied.push(number) } });
+  localStorage.setItem("web-phone.contacts.alice", JSON.stringify([
+    { id: "1", name: "Иван", number: "201" },
+    { id: "2", name: "Анна", number: "sip:anna@pbx.test" }
+  ]));
+  let update;
+  class SipPhone {
+    configureUser() {}
+    setRemoteAudioElement() {}
+    start() {}
+    stop() {}
+    subscribe(listener) { update = listener; return () => {}; }
+    async transfer(number) { transfers.push(number); }
+  }
+  const { default: App } = loadSource("App.tsx", {
+    globals: { window, document, localStorage, navigator },
+    modules: {
+      react: React, "react/jsx-runtime": jsx, "lucide-react": icons,
+      "./api": { api: { me: async () => ({ user: { login: "alice" } }), calls: async () => ({ records: [] }) } },
+      "./sip/SipPhone": { SipPhone },
+      "./components/AudioSetup": { AudioSetup: () => null },
+      "./pwa/useAppInstall": { useAppInstall: () => ({}) },
+      "./pwa/useSipLinks": { useSipLinks: () => ({}) }
+    }
+  });
+  const state = (callState, transferringTo) => act(async () => update((previous) => ({ ...previous, callState, transferringTo })));
+  const find = (selector) => document.querySelector(selector);
+  const click = (selector) => act(async () => find(selector).click());
+  await act(async () => root.render(React.createElement(App)));
+  await click(".contact-call");
+  assert.equal(find(".number-input-wrap input").value, "201");
+  for (const phase of ["incoming", "calling", "establishing", "ending"]) {
+    await state(phase);
+    assert.equal(find(".contact-transfer"), null);
+    assert.ok(find(".contact-call").disabled);
+  }
+
+  await state("active");
+  assert.equal(find(".contact-call"), null);
+  assert.equal(find("button button"), null);
+  await click(".copy-button");
+  assert.deepEqual(copied, ["201"]);
+  await click(".contact-delete");
+  assert.deepEqual(transfers, []);
+  await click(".contact-details strong");
+  assert.deepEqual(transfers, ["sip:anna@pbx.test"]);
+  await state("active", transfers[0]);
+  assert.ok(find(".contact-transfer").disabled);
+  assert.ok(find(".control-button:last-child").disabled);
+  await click(".contact-transfer");
+  assert.equal(transfers.length, 1);
+  await state("idle");
+  assert.equal(find(".number-input-wrap input").value, "201");
+  assert.equal(find(".contact-call").disabled, false);
+  await act(async () => root.unmount());
+  window.close();
+});
+
 test("ringtone selection persists and preview uses the selected melody", async () => {
   const env = setup();
   const { AudioSetup } = env.load("components/AudioSetup.tsx");
