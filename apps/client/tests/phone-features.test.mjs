@@ -45,6 +45,77 @@ function setup() {
 }
 const flush = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
 
+test("transfer sends one REFER until the PBX responds and can be retried after rejection", async () => {
+  const { phone, records } = setup();
+  phone.credentials = { sipDomain: "pbx.test" };
+  const session = new Invitation();
+  const requests = [];
+  session.refer = async (target, { requestDelegate }) => requests.push({ target, requestDelegate });
+  session.bye = async () => session.listener(SessionState.Terminated);
+  phone.handleIncoming(session);
+  await assert.rejects(phone.transfer("201"), /активного звонка/);
+  session.state = SessionState.Established;
+  session.listener(session.state);
+
+  const local = { kind: "audio", readyState: "live" };
+  const remote = { kind: "audio", readyState: "live" };
+  session.sessionDescriptionHandler = { peerConnection: {
+    getSenders: () => [{ track: local }], getReceivers: () => [{ track: remote }]
+  } };
+  const callId = phone.snapshot.callId;
+  assert.equal(callId, "call-1");
+  const tracks = () => [...phone.transcriptionTracks(callId)];
+
+  await phone.transfer("201");
+  assert.deepEqual(tracks(), [local, remote]);
+  await phone.transfer("202");
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].target, "sip:201@pbx.test");
+  assert.equal(phone.snapshot.transferringTo, "201");
+  requests[0].requestDelegate.onReject();
+  assert.deepEqual(tracks(), [local, remote]);
+  assert.equal(phone.snapshot.callState, "active");
+  assert.equal(phone.snapshot.transferringTo, undefined);
+  assert.match(phone.snapshot.error, /отклонил перевод/);
+  assert.equal(records.length, 0);
+
+  await phone.transfer("sip:alice@other.test");
+  assert.equal(requests[1].target, "sip:alice@other.test");
+  assert.equal(phone.snapshot.error, undefined);
+  requests[1].requestDelegate.onAccept();
+  assert.deepEqual(tracks(), []);
+  await flush();
+  assert.equal(phone.snapshot.callState, "idle");
+  assert.equal(records[0].status, "transferred");
+});
+
+test("failed sends release the transfer controls and late responses cannot end a different call", async () => {
+  const { phone } = setup();
+  phone.credentials = { sipDomain: "pbx.test" };
+  const session = new Invitation();
+  phone.handleIncoming(session);
+  session.state = SessionState.Established;
+  session.listener(session.state);
+  session.refer = async () => { throw new Error("offline"); };
+  await assert.rejects(phone.transfer("202"), /offline/);
+  assert.match(phone.snapshot.error, /offline/);
+  assert.equal(phone.snapshot.transferringTo, undefined);
+
+  let response;
+  session.refer = async (_, options) => { response = options.requestDelegate; };
+  await phone.transfer("203");
+  session.listener(SessionState.Terminated);
+  await flush();
+  assert.equal(phone.snapshot.transferringTo, undefined);
+  const next = new Invitation();
+  phone.handleIncoming(next);
+  next.state = SessionState.Established;
+  next.listener(next.state);
+  response.onAccept();
+  assert.equal(phone.snapshot.callState, "active");
+  assert.equal(phone.activeCall.session, next);
+});
+
 test("DND rejects incoming calls with 486, logs them, and does not disturb an active call", async () => {
   const { phone, records, ringtoneStarts, notifications } = setup();
   phone.setDnd(true);

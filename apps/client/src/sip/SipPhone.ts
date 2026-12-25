@@ -11,6 +11,7 @@ import {
   type UserAgentOptions
 } from "sip.js";
 import { CallNotifications } from "../notifications/CallNotifications";
+import { ContactPresence } from "./ContactPresence";
 import { Ringtone } from "../audio/Ringtone";
 import { defaultAudioPreferences, microphoneConstraints, setAudioOutput, type AudioPreferences } from "../audio/devices";
 import { ApiError, api, type CallRecord, type CallStatus, type SipCredentials } from "../api";
@@ -25,6 +26,7 @@ export type PhoneSnapshot = {
   audioPlaybackBlocked: boolean;
   callState: CallUiState;
   callId?: string;
+  transferringTo?: string;
   direction?: "incoming" | "outgoing";
   remote?: string;
   muted: boolean;
@@ -61,6 +63,7 @@ type SessionWithPeerConnection = Session & {
 
 export class SipPhone {
   readonly notifications = new CallNotifications();
+  readonly presence = new ContactPresence();
   private userAgent?: UserAgent;
   private registerer?: Registerer;
   private credentials?: SipCredentials;
@@ -264,21 +267,38 @@ export class SipPhone {
 
   async transfer(destination: string): Promise<void> {
     const call = this.activeCall;
-    if (!call || call.session.state !== SessionState.Established) {
+    if (!call || this.snapshot.callState !== "active" || call.session.state !== SessionState.Established) {
       throw new Error("Перевод доступен только во время активного звонка");
     }
-    const target = this.makeTarget(destination);
-    await call.session.refer(target, {
-      requestDelegate: {
-        onAccept: () => {
-          call.transferAccepted = true;
-          call.requestedStatus = "transferred";
-          this.update({ callState: "ending", held: false, error: undefined });
-          void call.session.bye().catch((error) => this.update({ error: this.errorMessage(error) }));
-        },
-        onReject: () => this.update({ error: "SIP-сервер отклонил перевод" })
-      }
-    });
+    if (this.snapshot.transferringTo) return;
+
+    // refer() resolves on send. Keep both transfer controls locked until the SIP response.
+    const isCurrent = () => this.activeCall === call && this.snapshot.callState === "active";
+    const failed = (error: string) => {
+      if (isCurrent()) this.update({ transferringTo: undefined, error });
+    };
+    try {
+      const target = this.makeTarget(destination);
+      this.update({ transferringTo: destination.trim(), error: undefined });
+      await call.session.refer(target, {
+        requestDelegate: {
+          onAccept: () => {
+            if (!isCurrent()) return;
+            call.transferAccepted = true;
+            call.requestedStatus = "transferred";
+            this.update({ callState: "ending", transferringTo: undefined, held: false, error: undefined });
+            void call.session.bye().catch((error) => {
+              if (this.activeCall === call) this.update({ error: this.errorMessage(error) });
+            });
+          },
+          onRedirect: () => failed("SIP-сервер перенаправил запрос. Перевод не выполнен."),
+          onReject: () => failed("SIP-сервер отклонил перевод")
+        }
+      });
+    } catch (error) {
+      failed(this.errorMessage(error));
+      throw error;
+    }
   }
 
   setVolume(value: number): void {
@@ -426,6 +446,7 @@ export class SipPhone {
       }
     };
     registerer.stateChange.addListener((state) => {
+      if (this.registerer !== registerer || this.disposed || this.sessionExpired) return;
       if (state === RegistererState.Registered) {
         this.update({ registration: "registered", error: undefined });
       } else if (state === RegistererState.Terminated || state === RegistererState.Unregistered) {
@@ -447,13 +468,24 @@ export class SipPhone {
     if (this.sessionExpired || this.disposed) return;
     window.clearTimeout(this.reconnectTimer);
     this.reconnectTimer = window.setTimeout(async () => {
-      if (!this.userAgent || this.disposed) return;
+      const { userAgent, registerer } = this;
+      if (!userAgent || !registerer || this.disposed || this.sessionExpired) return;
       try {
         this.update({ registration: "connecting" });
-        await this.userAgent.reconnect();
-        await this.registerer?.register();
-        this.update({ registration: "registered", error: undefined });
+        await userAgent.reconnect();
+        if (this.registerer !== registerer || this.disposed || this.sessionExpired) return;
+        // A re-REGISTER can succeed without a state change. Wait for the response before subscribing.
+        await registerer.register({
+          requestDelegate: {
+            onAccept: () => {
+              if (this.registerer === registerer && !this.disposed && !this.sessionExpired && this.snapshot.registration === "connecting") {
+                this.update({ registration: "registered", error: undefined });
+              }
+            }
+          }
+        });
       } catch (error) {
+        if (this.registerer !== registerer || this.disposed || this.sessionExpired) return;
         this.update({ registration: "error", error: this.errorMessage(error) });
         this.scheduleReconnect();
       }
@@ -621,6 +653,7 @@ export class SipPhone {
     if (this.activeCall?.id === call.id) this.activeCall = undefined;
     this.update({
       callState: "idle",
+      transferringTo: undefined,
       audioPlaybackBlocked: false,
       direction: undefined,
       remote: undefined,
@@ -669,6 +702,7 @@ export class SipPhone {
 
   private async disconnectCurrentAgent(): Promise<void> {
     window.clearTimeout(this.reconnectTimer);
+    this.presence.disconnect();
     const registerer = this.registerer;
     const userAgent = this.userAgent;
     this.registerer = undefined;
@@ -681,6 +715,13 @@ export class SipPhone {
   }
 
   private update(patch: Partial<PhoneSnapshot>): void {
+    if (patch.registration && patch.registration !== this.snapshot.registration) {
+      if (patch.registration === "registered" && this.userAgent && this.credentials) {
+        this.presence.connect(this.userAgent, this.credentials.sipDomain);
+      } else {
+        this.presence.disconnect();
+      }
+    }
     this.snapshot = { ...this.snapshot, ...patch };
     this.subscribers.forEach((listener) => listener(this.snapshot));
   }
