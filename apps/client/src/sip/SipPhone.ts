@@ -11,6 +11,7 @@ import {
   type UserAgentOptions
 } from "sip.js";
 import { CallNotifications } from "../notifications/CallNotifications";
+import { ContactPresence } from "./ContactPresence";
 import { Ringtone } from "../audio/Ringtone";
 import { defaultAudioPreferences, microphoneConstraints, setAudioOutput, type AudioPreferences } from "../audio/devices";
 import { ApiError, api, type CallRecord, type CallStatus, type SipCredentials } from "../api";
@@ -61,6 +62,7 @@ type SessionWithPeerConnection = Session & {
 
 export class SipPhone {
   readonly notifications = new CallNotifications();
+  readonly presence = new ContactPresence();
   private userAgent?: UserAgent;
   private registerer?: Registerer;
   private credentials?: SipCredentials;
@@ -431,6 +433,7 @@ export class SipPhone {
       }
     };
     registerer.stateChange.addListener((state) => {
+      if (this.registerer !== registerer || this.disposed || this.sessionExpired) return;
       if (state === RegistererState.Registered) {
         this.update({ registration: "registered", error: undefined });
       } else if (state === RegistererState.Terminated || state === RegistererState.Unregistered) {
@@ -452,13 +455,24 @@ export class SipPhone {
     if (this.sessionExpired || this.disposed) return;
     window.clearTimeout(this.reconnectTimer);
     this.reconnectTimer = window.setTimeout(async () => {
-      if (!this.userAgent || this.disposed) return;
+      const { userAgent, registerer } = this;
+      if (!userAgent || !registerer || this.disposed || this.sessionExpired) return;
       try {
         this.update({ registration: "connecting" });
-        await this.userAgent.reconnect();
-        await this.registerer?.register();
-        this.update({ registration: "registered", error: undefined });
+        await userAgent.reconnect();
+        if (this.registerer !== registerer || this.disposed || this.sessionExpired) return;
+        // A re-REGISTER can succeed without a state change. Wait for the response before subscribing.
+        await registerer.register({
+          requestDelegate: {
+            onAccept: () => {
+              if (this.registerer === registerer && !this.disposed && !this.sessionExpired && this.snapshot.registration === "connecting") {
+                this.update({ registration: "registered", error: undefined });
+              }
+            }
+          }
+        });
       } catch (error) {
+        if (this.registerer !== registerer || this.disposed || this.sessionExpired) return;
         this.update({ registration: "error", error: this.errorMessage(error) });
         this.scheduleReconnect();
       }
@@ -674,6 +688,7 @@ export class SipPhone {
 
   private async disconnectCurrentAgent(): Promise<void> {
     window.clearTimeout(this.reconnectTimer);
+    this.presence.disconnect();
     const registerer = this.registerer;
     const userAgent = this.userAgent;
     this.registerer = undefined;
@@ -686,6 +701,13 @@ export class SipPhone {
   }
 
   private update(patch: Partial<PhoneSnapshot>): void {
+    if (patch.registration && patch.registration !== this.snapshot.registration) {
+      if (patch.registration === "registered" && this.userAgent && this.credentials) {
+        this.presence.connect(this.userAgent, this.credentials.sipDomain);
+      } else {
+        this.presence.disconnect();
+      }
+    }
     this.snapshot = { ...this.snapshot, ...patch };
     this.subscribers.forEach((listener) => listener(this.snapshot));
   }

@@ -97,7 +97,12 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .contact-list { max-height: 510px; overflow: auto; padding: 0 12px 14px; }
 .contact-item { display: flex; gap: 12px; align-items: center; padding: 13px 12px; border-top: 1px solid rgba(133,148,174,.11); }
 .contact-item > div, .contact-details { flex: 1; display: grid; min-width: 0; text-align: left; overflow-wrap: anywhere; }
-.contact-item .number-with-copy > span:first-child, .contact-details > span { margin-top: 3px; color: #9aa8bc; font-size: 13px; }
+.contact-item .number-with-copy > span:first-child, .contact-number { margin-top: 3px; color: #9aa8bc; font-size: 13px; }
+.contact-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.contact-presence { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; color: #a7b3c5; }
+.contact-presence::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.contact-presence.online { color: #6ce0ac; }
+.contact-presence.unknown::before { background: transparent; box-shadow: inset 0 0 0 1px currentColor; }
 .contact-transfer { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 0; border: 0; border-radius: 11px; background: transparent; color: inherit; }
 .transfer-label { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-radius: 11px; background: #233554; color: #a4caff; font-size: 13px; font-weight: 700; }
 .contact-transfer:hover:not(:disabled) .transfer-label { background: #304a75; color: white; }

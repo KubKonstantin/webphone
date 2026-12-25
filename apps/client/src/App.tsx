@@ -326,6 +326,8 @@ export default function App() {
           </div>
           {sidePanel === "contacts" ? (
             <PhoneBook
+              key={user.login}
+              presence={phone.presence}
               storageKey={`web-phone.contacts.${user.login}`}
               onCall={(number) => { setDestination(number); window.scrollTo({ top: 0, behavior: "smooth" }); }}
               onTransfer={snapshot.callState === "active" ? transfer : undefined}

@@ -180,6 +180,48 @@ test("phonebook copy preserves the selected number and does not initiate a call"
   env.dom.window.close();
 });
 
+test("phonebook keeps presence on the same row across calls without blocking offline transfers", async () => {
+  const { window, root, load } = setup();
+  window.localStorage.setItem("contacts", JSON.stringify([
+    { id: "1", name: "Ольга", number: "olga42" },
+    { id: "2", name: "Иван", number: "sip:101@host.test" }
+  ]));
+  const { PhoneBook } = load("components/PhoneBook.tsx");
+  let notify;
+  let subscriptions = 0;
+  const transfers = [];
+  const presence = {
+    watch(number, update) {
+      if (number !== "olga42") return;
+      notify = update;
+      subscriptions++;
+      update("unknown");
+      return () => { subscriptions--; };
+    }
+  };
+  const render = (active) => act(async () => root.render(React.createElement(PhoneBook, {
+    storageKey: "contacts", presence, onCall: () => assert.fail(),
+    onTransfer: active ? (value) => transfers.push(value) : undefined
+  })));
+  const labels = () => [...window.document.querySelectorAll(".contact-presence")].map((el) => el.textContent);
+  await render(false);
+  assert.deepEqual(labels(), ["Нет данных"]);
+  await act(async () => notify("online"));
+  assert.deepEqual(labels(), ["Онлайн"]);
+  await render(true);
+  assert.deepEqual(labels(), ["Онлайн"]);
+  await act(async () => notify("offline"));
+  assert.deepEqual(labels(), ["Офлайн"]);
+  await act(async () => window.document.querySelector(".contact-transfer").click());
+  assert.deepEqual(transfers, ["olga42"]);
+  assert.equal(subscriptions, 1);
+  await act(async () => window.document.querySelector(".contact-delete").click());
+  assert.equal(subscriptions, 0);
+  assert.deepEqual(labels(), []);
+  await act(async () => root.unmount());
+  window.close();
+});
+
 test("contacts transfer only an active call, independently of copy, delete and idle dialing", async () => {
   const { window, root } = setup();
   const { document, localStorage, navigator } = window;
