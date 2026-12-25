@@ -210,3 +210,15 @@ button:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px
 .sip-link-message { display: flex; align-items: start; gap: 8px; padding: 12px 14px; border-radius: 12px; margin-bottom: 16px; background: rgba(108,224,172,.08); color: #a6e7cb; font-size: 13px; line-height: 1.5; text-align: left; overflow-wrap: anywhere; }
 .sip-link-message span { flex: 1; min-width: 0; }
 .sip-link-message button { border: 0; background: transparent; color: #a6e7cb; font-size: 20px; padding: 0 4px; }
+
+.transcript { padding: 18px 20px; margin-bottom: 16px; }
+.transcript-header { display: flex; gap: 8px; align-items: center; }
+.transcript-header > div { flex: 1; }
+.transcript button { padding: 9px 12px; font-size: 14px; }
+.transcript small { display: block; color: #a8b1c0; font-size: 13px; margin: 5px 0; }
+.transcript [role="alert"] { color: #ff9a9f; margin-bottom: 0; }
+.transcript-lines { max-height: min(45vh, 400px); overflow-y: auto; margin: 12px 0; }
+.transcript-lines p { width: fit-content; max-width: 90%; padding: 10px 14px; margin: 6px 0; line-height: 1.45; border-radius: 14px; overflow-wrap: anywhere; background: #222c40; }
+.transcript-lines strong { display: block; color: #b7cfff; font-size: 12px; }
+.transcript-lines .local { background: #16352f; margin-left: auto; }
+.transcript-lines .local strong { color: #83eabb; }
