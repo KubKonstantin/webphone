@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { BookUser, Download, Phone, Trash2, Upload } from "lucide-react";
+import { ArrowRightLeft, BookUser, Download, Phone, Trash2, Upload } from "lucide-react";
 
 import { CopyNumber } from "./CopyNumber";
 
@@ -21,7 +21,14 @@ function isContact(value: unknown): value is Contact {
     && typeof contact.number === "string" && contact.number.trim().length > 0;
 }
 
-export function PhoneBook({ storageKey, onCall }: { storageKey: string; onCall: (number: string) => void }) {
+type PhoneBookProps = {
+  storageKey: string;
+  onCall: (number: string) => void;
+  onTransfer?: (number: string) => void;
+  disabled?: boolean;
+};
+
+export function PhoneBook({ storageKey, onCall, onTransfer, disabled }: PhoneBookProps) {
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [name, setName] = useState("");
   const [number, setNumber] = useState("");
@@ -122,8 +129,27 @@ export function PhoneBook({ storageKey, onCall }: { storageKey: string; onCall: 
           <div className="empty-state"><BookUser size={32} /><p>Добавьте контакт или импортируйте телефонную книгу</p></div>
         ) : contacts.map((contact) => (
           <div className="contact-item" key={contact.id}>
-            <button className="contact-call" onClick={() => onCall(contact.number)} title="Набрать номер"><Phone size={17} /></button>
-            <div><strong>{contact.name}</strong><div className="number-with-copy"><span>{contact.number}</span><CopyNumber number={contact.number} /></div></div>
+            {onTransfer ? (
+              <>
+                <button
+                  type="button"
+                  className="contact-transfer"
+                  disabled={disabled}
+                  onClick={() => onTransfer(contact.number)}
+                  aria-label={`Перевести звонок на ${contact.name} (${contact.number})`}
+                  title={`Перевести звонок на ${contact.number} без консультации`}
+                >
+                  <span className="transfer-label"><ArrowRightLeft size={17} /> Перевести</span>
+                  <span className="contact-details"><strong>{contact.name}</strong><span>{contact.number}</span></span>
+                </button>
+                <CopyNumber number={contact.number} />
+              </>
+            ) : (
+              <>
+                <button className="contact-call" disabled={disabled} onClick={() => onCall(contact.number)} title="Набрать номер"><Phone size={17} /></button>
+                <div><strong>{contact.name}</strong><div className="number-with-copy"><span>{contact.number}</span><CopyNumber number={contact.number} /></div></div>
+              </>
+            )}
             <button className="contact-delete" onClick={() => save(contacts.filter((item) => item.id !== contact.id))} title="Удалить контакт"><Trash2 size={16} /></button>
           </div>
         ))}

@@ -24,6 +24,7 @@ export type PhoneSnapshot = {
   dnd: boolean;
   audioPlaybackBlocked: boolean;
   callState: CallUiState;
+  transferringTo?: string;
   direction?: "incoming" | "outgoing";
   remote?: string;
   muted: boolean;
@@ -262,21 +263,38 @@ export class SipPhone {
 
   async transfer(destination: string): Promise<void> {
     const call = this.activeCall;
-    if (!call || call.session.state !== SessionState.Established) {
+    if (!call || this.snapshot.callState !== "active" || call.session.state !== SessionState.Established) {
       throw new Error("Перевод доступен только во время активного звонка");
     }
-    const target = this.makeTarget(destination);
-    await call.session.refer(target, {
-      requestDelegate: {
-        onAccept: () => {
-          call.transferAccepted = true;
-          call.requestedStatus = "transferred";
-          this.update({ callState: "ending", held: false, error: undefined });
-          void call.session.bye().catch((error) => this.update({ error: this.errorMessage(error) }));
-        },
-        onReject: () => this.update({ error: "SIP-сервер отклонил перевод" })
-      }
-    });
+    if (this.snapshot.transferringTo) return;
+
+    // refer() resolves on send. Keep both transfer controls locked until the SIP response.
+    const isCurrent = () => this.activeCall === call && this.snapshot.callState === "active";
+    const failed = (error: string) => {
+      if (isCurrent()) this.update({ transferringTo: undefined, error });
+    };
+    try {
+      const target = this.makeTarget(destination);
+      this.update({ transferringTo: destination.trim(), error: undefined });
+      await call.session.refer(target, {
+        requestDelegate: {
+          onAccept: () => {
+            if (!isCurrent()) return;
+            call.transferAccepted = true;
+            call.requestedStatus = "transferred";
+            this.update({ callState: "ending", transferringTo: undefined, held: false, error: undefined });
+            void call.session.bye().catch((error) => {
+              if (this.activeCall === call) this.update({ error: this.errorMessage(error) });
+            });
+          },
+          onRedirect: () => failed("SIP-сервер перенаправил запрос. Перевод не выполнен."),
+          onReject: () => failed("SIP-сервер отклонил перевод")
+        }
+      });
+    } catch (error) {
+      failed(this.errorMessage(error));
+      throw error;
+    }
   }
 
   setVolume(value: number): void {
@@ -607,6 +625,7 @@ export class SipPhone {
     if (this.activeCall?.id === call.id) this.activeCall = undefined;
     this.update({
       callState: "idle",
+      transferringTo: undefined,
       audioPlaybackBlocked: false,
       direction: undefined,
       remote: undefined,
