@@ -57,12 +57,23 @@ test("transfer sends one REFER until the PBX responds and can be retried after r
   session.state = SessionState.Established;
   session.listener(session.state);
 
+  const local = { kind: "audio", readyState: "live" };
+  const remote = { kind: "audio", readyState: "live" };
+  session.sessionDescriptionHandler = { peerConnection: {
+    getSenders: () => [{ track: local }], getReceivers: () => [{ track: remote }]
+  } };
+  const callId = phone.snapshot.callId;
+  assert.equal(callId, "call-1");
+  const tracks = () => [...phone.transcriptionTracks(callId)];
+
   await phone.transfer("201");
+  assert.deepEqual(tracks(), [local, remote]);
   await phone.transfer("202");
   assert.equal(requests.length, 1);
   assert.equal(requests[0].target, "sip:201@pbx.test");
   assert.equal(phone.snapshot.transferringTo, "201");
   requests[0].requestDelegate.onReject();
+  assert.deepEqual(tracks(), [local, remote]);
   assert.equal(phone.snapshot.callState, "active");
   assert.equal(phone.snapshot.transferringTo, undefined);
   assert.match(phone.snapshot.error, /отклонил перевод/);
@@ -72,6 +83,7 @@ test("transfer sends one REFER until the PBX responds and can be retried after r
   assert.equal(requests[1].target, "sip:alice@other.test");
   assert.equal(phone.snapshot.error, undefined);
   requests[1].requestDelegate.onAccept();
+  assert.deepEqual(tracks(), []);
   await flush();
   assert.equal(phone.snapshot.callState, "idle");
   assert.equal(records[0].status, "transferred");

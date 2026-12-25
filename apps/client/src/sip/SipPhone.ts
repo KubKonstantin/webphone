@@ -25,6 +25,7 @@ export type PhoneSnapshot = {
   dnd: boolean;
   audioPlaybackBlocked: boolean;
   callState: CallUiState;
+  callId?: string;
   transferringTo?: string;
   direction?: "incoming" | "outgoing";
   remote?: string;
@@ -193,6 +194,7 @@ export class SipPhone {
     this.activeCall = active;
     this.bindSession(active);
     this.update({
+      callId: active.id,
       callState: "calling",
       direction: "outgoing",
       remote: active.remote,
@@ -303,6 +305,17 @@ export class SipPhone {
     const volume = Math.min(1, Math.max(0, value));
     if (this.remoteAudio) this.remoteAudio.volume = volume;
     this.update({ volume });
+  }
+
+  transcriptionTracks(callId: string): (MediaStreamTrack | undefined)[] {
+    const call = this.activeCall;
+    if (!call || call.id !== callId || this.snapshot.callState !== "active" || this.snapshot.held) return [];
+    const pc = this.peerConnection(call.session);
+    const audio = ({ track }: RTCRtpSender | RTCRtpReceiver) => track?.kind === "audio" && track.readyState === "live";
+    return [
+      this.snapshot.muted ? undefined : pc?.getSenders().find(audio)?.track ?? undefined,
+      pc?.getReceivers().find(audio)?.track
+    ];
   }
 
   setMuted(muted: boolean): void {
@@ -495,6 +508,7 @@ export class SipPhone {
     this.activeCall = active;
     this.bindSession(active);
     this.update({
+      callId: active.id,
       callState: "incoming",
       direction: "incoming",
       remote,

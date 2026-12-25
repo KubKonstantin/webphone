@@ -23,6 +23,7 @@ import { NotificationSettings } from "./components/NotificationSettings";
 import { AudioSetup } from "./components/AudioSetup";
 import { CallHistory } from "./components/CallHistory";
 import { DialPad } from "./components/DialPad";
+import { CallTranscript } from "./components/CallTranscript";
 import { PhoneBook } from "./components/PhoneBook";
 import { SipPhone, type PhoneSnapshot } from "./sip/SipPhone";
 
@@ -320,6 +321,7 @@ export default function App() {
         </section>
 
         <div className="side-column">
+          <CallTranscript key={user.login} phone={phone} snapshot={snapshot} />
           <div className="side-tabs" role="tablist" aria-label="Данные телефона">
             <button className={sidePanel === "contacts" ? "active" : ""} onClick={() => setSidePanel("contacts")}>Контакты</button>
             <button className={sidePanel === "history" ? "active" : ""} onClick={() => setSidePanel("history")}>История</button>

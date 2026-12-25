@@ -249,6 +249,8 @@ test("contacts transfer only an active call, independently of copy, delete and i
       "./api": { api: { me: async () => ({ user: { login: "alice" } }), calls: async () => ({ records: [] }) } },
       "./sip/SipPhone": { SipPhone },
       "./components/AudioSetup": { AudioSetup: () => null },
+      // The CommonJS test harness cannot load Vite's import.meta.url worker entry.
+      "./components/CallTranscript": { CallTranscript: () => null },
       "./pwa/useAppInstall": { useAppInstall: () => ({}) },
       "./pwa/useSipLinks": { useSipLinks: () => ({}) }
     }

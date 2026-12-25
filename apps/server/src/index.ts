@@ -20,7 +20,8 @@ app.use(helmet({
     ? {
         directives: {
           defaultSrc: ["'self'"],
-          scriptSrc: ["'self'"],
+          // Only the local transcription worker compiles WebAssembly.
+          scriptSrc: ["'self'", req => req.url?.startsWith("/assets/tone.worker-") ? "'wasm-unsafe-eval'" : ""],
           styleSrc: ["'self'", "'unsafe-inline'"],
           imgSrc: ["'self'", "data:", "https:"],
           connectSrc: ["'self'", "wss:", "ws:"],
