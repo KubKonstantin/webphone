@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRightLeft,
   BellOff,
@@ -71,6 +71,8 @@ export default function App() {
   const [authExpired, setAuthExpired] = useState(false);
   const [snapshot, setSnapshot] = useState(initialSnapshot);
   const [destination, setDestination] = useState("");
+  const [dtmfDigits, setDtmfDigits] = useState("");
+  const dtmfRef = useRef<HTMLElement>(null);
   const [transferTarget, setTransferTarget] = useState("");
   const [showTransfer, setShowTransfer] = useState(false);
   const [history, setHistory] = useState<CallRecord[]>([]);
@@ -119,11 +121,22 @@ export default function App() {
   useEffect(() => {
     if (snapshot.callState !== "active") {
       setElapsed(0);
+      setDtmfDigits("");
       return;
     }
     const timer = window.setInterval(() => setElapsed((value) => value + 1), 1000);
     return () => window.clearInterval(timer);
   }, [snapshot.callState]);
+
+  useLayoutEffect(() => {
+    const digits = dtmfRef.current;
+    if (digits) digits.scrollLeft = digits.scrollWidth;
+  }, [dtmfDigits]);
+
+  const pressDtmf = (key: string) => {
+    setDtmfDigits((digits) => digits + key);
+    void phone.sendDtmf(key).catch(() => undefined);
+  };
 
   const inCall = snapshot.callState !== "idle";
   const canCall = !authExpired && snapshot.registration === "registered" && snapshot.callState === "idle" && destination.trim().length > 0;
@@ -213,7 +226,14 @@ export default function App() {
           <div className="phone-status">
             <span className="eyebrow">{callLabel(snapshot)}</span>
             <h1>{snapshot.remote ?? (destination || "—")}</h1>
-            <p>{snapshot.callState === "active" ? formatTimer(elapsed) : snapshot.sipIdentity ?? "SIP не подключён"}</p>
+            {snapshot.callState === "active" ? (
+              <p className="call-details">
+                {dtmfDigits && (
+                  <output className="dtmf-display">Донабор <strong ref={dtmfRef}>{dtmfDigits}</strong></output>
+                )}
+                <span>{formatTimer(elapsed)}</span>
+              </p>
+            ) : <p>{snapshot.sipIdentity ?? "SIP не подключён"}</p>}
           </div>
 
           {(sipLink.pending || sipLink.message) && <div className="sip-link-message" role="status">
@@ -275,7 +295,7 @@ export default function App() {
                 <button className="dtmf-mode-toggle" onClick={() => phone.setDtmfMode(snapshot.dtmfMode === "rtp" ? "info" : "rtp")}>
                   DTMF: {snapshot.dtmfMode === "rtp" ? "RTP" : "INFO"}
                 </button>
-                <DialPad disabled={snapshot.callState !== "active"} onPress={(key) => void phone.sendDtmf(key).catch(() => undefined)} />
+                <DialPad disabled={snapshot.callState !== "active"} onPress={pressDtmf} />
               </div>
               <div className="volume-control">
                 <Volume2 size={19} />

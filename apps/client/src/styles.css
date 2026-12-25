@@ -48,9 +48,12 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .side-tabs button { border: 0; border-radius: 10px; padding: 10px; background: transparent; color: #8994a6; font-weight: 800; }
 .side-tabs button.active { color: #092419; background: #6ce0ac; }
 .panel { border: 1px solid rgba(139,154,180,.16); border-radius: 26px; background: rgba(18,22,31,.86); box-shadow: 0 24px 70px rgba(0,0,0,.25); backdrop-filter: blur(16px); }
-.phone-panel { padding: clamp(24px,4vw,42px); text-align: center; min-height: 700px; }
+.phone-panel { padding: clamp(24px,4vw,42px); text-align: center; min-width: 0; min-height: 700px; }
 .phone-status h1 { margin: 12px 0 6px; font-size: clamp(28px,4vw,42px); min-height: 52px; overflow-wrap: anywhere; letter-spacing: -.04em; }
 .phone-status p { margin: 0 0 26px; color: #788397; font-variant-numeric: tabular-nums; }
+.call-details { display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 30px; white-space: nowrap; }
+.dtmf-display { display: flex; align-items: center; gap: 8px; min-width: 0; padding-right: 14px; border-right: 1px solid #354158; color: #aeb8c7; font-size: 14px; }
+.dtmf-display strong { overflow-x: auto; scrollbar-width: thin; color: #74e0b0; font-size: 20px; line-height: 22px; letter-spacing: .06em; }
 .error-banner { text-align: left; padding: 12px 14px; background: rgba(255,93,107,.1); color: #ff9aa2; border: 1px solid rgba(255,93,107,.2); border-radius: 12px; margin-bottom: 18px; font-size: 14px; }
 .hangup-reason { padding: 11px 14px; margin-bottom: 18px; border-radius: 12px; background: rgba(243,201,105,.09); color: #f3c969; font-size: 14px; }
 .number-input-wrap { height: 54px; border: 1px solid #303a4d; border-radius: 16px; display: flex; align-items: center; background: #10141c; margin: 6px 0 24px; }
@@ -70,7 +73,7 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .round-action.reject svg { background: #e95361; }
 .round-action.accept svg { background: #45ca91; }
 .active-call-controls { min-height: 430px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-.control-row { display: flex; gap: 14px; }
+.control-row { display: flex; gap: 14px; max-width: 100%; }
 .control-button { width: 108px; min-height: 86px; border: 1px solid #30394a; border-radius: 18px; background: #151a23; color: #b9c2d0; display: grid; place-items: center; gap: 6px; }
 .control-button span { font-size: 12px; }
 .control-button.active { color: #74e0b0; border-color: rgba(116,224,176,.5); background: rgba(116,224,176,.08); }
@@ -125,6 +128,8 @@ button:disabled { cursor: not-allowed; opacity: .45; }
   .workspace { width: min(100% - 20px, 1180px); margin: 16px auto; }
   .panel { border-radius: 20px; }
   .phone-panel { padding: 24px 18px; }
+  .control-row { gap: 6px; }
+  .control-button { min-width: 0; padding-inline: 2px; }
   .dial-pad { grid-template-columns: repeat(3, 64px); gap: 10px; }
   .dial-key { width: 64px; height: 58px; }
   .incoming-actions { grid-template-columns: 1fr 1fr; }
